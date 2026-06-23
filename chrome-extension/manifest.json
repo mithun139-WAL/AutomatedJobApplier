@@ -1,0 +1,58 @@
+{
+  "manifest_version": 3,
+  "name": "Job Search OS",
+  "version": "0.1.0",
+  "description": "AI-powered job application assistant. Detect jobs, match resumes, generate cover letters, and track applications.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "tabs",
+    "alarms",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://*.linkedin.com/*",
+    "http://localhost:8000/*",
+    "https://*.greenhouse.io/*",
+    "https://*.lever.co/*",
+    "https://*.workday.com/*",
+    "https://*.indeed.com/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; connect-src 'self' http://localhost:8000 https://api.jobsearchos.app https://*.linkedin.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"
+  },
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*.linkedin.com/*"],
+      "js": ["content/linkedin/content.js"],
+      "css": ["content/linkedin/styles.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup/index.html",
+    "default_title": "Job Search OS",
+    "default_icon": {
+      "16": "assets/icons/icon16.svg",
+      "48": "assets/icons/icon48.svg",
+      "128": "assets/icons/icon128.svg"
+    }
+  },
+  "options_page": "options/index.html",
+  "icons": {
+    "16": "assets/icons/icon16.svg",
+    "48": "assets/icons/icon48.svg",
+    "128": "assets/icons/icon128.svg"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["assets/*", "content/linkedin/*"],
+      "matches": ["https://*.linkedin.com/*"]
+    }
+  ]
+}

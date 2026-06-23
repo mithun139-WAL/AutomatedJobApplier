@@ -1,0 +1,52 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ["CI Pipeline"]
+    types: [completed]
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Pre-deployment backup
+        run: |
+          echo "Backing up database..."
+          pg_dump $DATABASE_URL_SYNC > pre_deploy_backup_$(date +%Y%m%d_%H%M%S).sql || echo "Backup skipped"
+        env:
+          DATABASE_URL_SYNC: ${{ secrets.DATABASE_URL_SYNC }}
+
+      - name: Run migrations
+        run: alembic upgrade head
+        env:
+          DATABASE_URL_SYNC: ${{ secrets.DATABASE_URL_SYNC }}
+
+      - name: Post-deployment verification
+        run: |
+          alembic current
+          python alembic/checks/verify_schema.py
+        env:
+          DATABASE_URL_SYNC: ${{ secrets.DATABASE_URL_SYNC }}
+
+      - name: Deploy containers
+        run: |
+          echo "Deploying to production..."

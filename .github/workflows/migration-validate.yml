@@ -1,0 +1,147 @@
+name: Migration Validation
+
+on:
+  pull_request:
+    paths:
+      - "backend/alembic/versions/**"
+      - "backend/app/**"
+      - "backend/alembic/**"
+  push:
+    branches: [main]
+    paths:
+      - "backend/alembic/versions/**"
+
+jobs:
+  validate-migration:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: job_search_os_test
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Wait for PostgreSQL
+        run: |
+          for i in $(seq 1 30); do
+            pg_isready -h localhost -U postgres && break
+            sleep 1
+          done
+
+      - name: Apply all migrations
+        run: alembic upgrade head
+        env:
+          DATABASE_URL_SYNC: postgresql://postgres:test@localhost:5432/job_search_os_test
+
+      - name: Verify current revision
+        run: alembic current
+        env:
+          DATABASE_URL_SYNC: postgresql://postgres:test@localhost:5432/job_search_os_test
+
+      - name: Verify schema matches models
+        run: python alembic/checks/verify_schema.py
+        env:
+          DATABASE_URL_SYNC: postgresql://postgres:test@localhost:5432/job_search_os_test
+
+      - name: Test rollback
+        run: |
+          alembic downgrade -1
+          alembic upgrade head
+        env:
+          DATABASE_URL_SYNC: postgresql://postgres:test@localhost:5432/job_search_os_test
+
+  seed-data-validate:
+    runs-on: ubuntu-latest
+    needs: validate-migration
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: job_search_os_test
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Wait for PostgreSQL
+        run: |
+          for i in $(seq 1 30); do
+            pg_isready -h localhost -U postgres && break
+            sleep 1
+          done
+
+      - name: Apply migrations
+        run: alembic upgrade head
+        env:
+          DATABASE_URL_SYNC: postgresql://postgres:test@localhost:5432/job_search_os_test
+
+      - name: Run seed data via migration
+        run: alembic upgrade head
+        env:
+          DATABASE_URL_SYNC: postgresql://postgres:test@localhost:5432/job_search_os_test
+
+      - name: Verify seed data exists
+        run: |
+          python -c "
+          import os
+          from sqlalchemy import create_engine, text
+          engine = create_engine(os.environ['DATABASE_URL_SYNC'])
+          with engine.connect() as conn:
+              sources = conn.execute(text('SELECT COUNT(*) FROM job_sources')).scalar()
+              agents = conn.execute(text('SELECT COUNT(*) FROM agents')).scalar()
+              prompts = conn.execute(text('SELECT COUNT(*) FROM prompt_templates')).scalar()
+              print(f'Job sources: {sources}')
+              print(f'Agents: {agents}')
+              print(f'Prompt templates: {prompts}')
+              assert sources > 0, 'No job sources found'
+              assert agents > 0, 'No agents found'
+              assert prompts > 0, 'No prompt templates found'
+          print('Seed data verification passed')
+          "
+        env:
+          DATABASE_URL_SYNC: postgresql://postgres:test@localhost:5432/job_search_os_test

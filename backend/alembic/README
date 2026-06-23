@@ -1,0 +1,26 @@
+Database Migrations — Local Development Guide
+===============================================
+
+Single-user dev workflow:
+    alembic upgrade head          # Apply all pending migrations
+    alembic downgrade -1          # Rollback one migration
+    alembic current               # Check current state
+    alembic history               # List all applied migrations
+
+Creating a new migration:
+    alembic revision --autogenerate -m "description_of_change"
+
+Manual migration (no autogenerate):
+    alembic revision -m "domain: description_of_change"
+
+Environment variable:
+    DATABASE_URL_SYNC=postgresql://user:pass@host:5432/dbname
+
+    Default (fallback): postgresql://jobsearch:secret@localhost:5432/jobsearch_db
+
+Rules:
+    1. Never modify a committed migration
+    2. Every migration must have both upgrade() and downgrade()
+    3. All indexes for production should use CONCURRENTLY
+    4. All FK constraints on large tables should use NOT VALID + VALIDATE
+    5. Seed data goes in alembic/seeds/, not in migration files

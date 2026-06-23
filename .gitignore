@@ -1,0 +1,86 @@
+# Environment & Secrets
+.env
+.env.local
+.env.production
+.env.staging
+*.pem
+*.key
+*.cert
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+.venv*/
+venv/
+venv*/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+htmlcov/
+.coverage
+coverage.xml
+*.coverage
+*.db
+
+# Node / Frontend
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.next.trace
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Chrome Extension
+chrome-extension/dist/
+chrome-extension/*.zip
+chrome-extension/.vite/
+
+# Docker
+docker/data/
+docker/postgres/
+docker/redis/
+
+# Backups
+*.sql
+*.sql.gz
+*.dump
+backups/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Logs
+*.log
+/logs/
+/log/*.log
+
+# Testing
+coverage/
+.tox/
+.pytest_cache/
+test-results/
+junit*.xml
+loadtest-*.csv
