@@ -2,40 +2,39 @@
 
 import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import { useParams, useRouter } from "next/navigation";
+import { ArrowLeft, Building2, Briefcase, MapPin, Calendar } from "lucide-react";
 import api from "@/lib/api";
-import Link from "next/link";
-
-interface ApplicationEvent {
-  id: string;
-  event_type: string;
-  from_status: string | null;
-  to_status: string | null;
-  notes: string | null;
-  occurred_at: string;
-  created_by: string;
-}
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { LoadingSkeleton } from "@/components/ui/loading-skeleton";
 
 interface ApplicationDetail {
   id: string;
   job_id: string;
-  resume_version_id: string | null;
   status: string;
-  cover_letter: string | null;
   applied_at: string | null;
-  applied_via: string | null;
   ats_score_at_apply: number | null;
-  follow_up_date: string | null;
   notes: string | null;
-  created_at: string;
-  job?: { id: string; role_title: string; company_name: string; location?: string; description_md?: string };
-  events?: ApplicationEvent[];
-  interview?: any;
+  cover_letter: string | null;
+  job?: { role_title: string; company_name: string; location?: string };
+  events?: { id: string; event_type: string; from_status: string | null; to_status: string | null; notes: string | null; occurred_at: string }[];
 }
+
+const statusBadge: Record<string, "default" | "success" | "warning" | "error" | "secondary"> = {
+  saved: "secondary",
+  applied: "default",
+  screening: "warning",
+  interview: "default",
+  offer: "success",
+  accepted: "success",
+  rejected: "error",
+  withdrawn: "secondary",
+};
 
 export default function ApplicationDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const appId = params.id as string;
   const queryClient = useQueryClient();
 
@@ -45,13 +44,6 @@ export default function ApplicationDetailPage() {
     enabled: !!appId,
   });
 
-  const { data: eventsData } = useQuery<ApplicationEvent[]>({
-    queryKey: ["application-events", appId],
-    queryFn: () => api.get(`/applications/${appId}/events`),
-    enabled: !!appId,
-  });
-  const events: ApplicationEvent[] = eventsData || [];
-
   const updateMutation = useMutation({
     mutationFn: (updates: Record<string, any>) => api.patch(`/applications/${appId}`, updates),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["application", appId] }),
@@ -59,107 +51,155 @@ export default function ApplicationDetailPage() {
 
   const deleteMutation = useMutation({
     mutationFn: () => api.delete(`/applications/${appId}`),
-    onSuccess: () => window.history.back(),
+    onSuccess: () => router.back(),
   });
 
-  const statusLabels: Record<string, string> = {
-    saved: "SAVED", ready: "READY", applied: "APPLIED", screening: "SCREENING",
-    online_assessment: "ASSESSMENT", technical_round: "TECHNICAL", manager_round: "MANAGER",
-    hr_round: "HR", offer: "OFFER", accepted: "ACCEPTED", rejected: "REJECTED", withdrawn: "WITHDRAWN",
-  };
+  if (isLoading) return <div className="p-8"><LoadingSkeleton variant="card" lines={8} /></div>;
+  if (!app) return <div className="p-8 text-sm text-secondary">Application not found</div>;
 
-  if (isLoading) return <div className="p-8 text-xs text-[#39FF14]">LOADING...</div>;
-  if (!app) return <div className="p-8 text-xs text-red-400">Application not found</div>;
+  const events = app.events || [];
 
   return (
-    <div className="flex flex-col gap-6 max-w-4xl">
-      <div className="flex items-center justify-between border-b border-[#1b8a0a] pb-4">
+    <div className="max-w-4xl space-y-8">
+      {/* Header */}
+      <div className="flex items-start justify-between">
         <div className="flex items-center gap-4">
-          <Link href="/applications" className="text-[10px] text-[#1b8a0a] hover:text-[#39FF14]">← BACK</Link>
-          <h1 className="text-xl font-bold text-[#39FF14] uppercase">
-            {app.job?.role_title || "APPLICATION"}
-          </h1>
+          <button onClick={() => router.back()} className="rounded-md p-1 text-secondary hover:text-foreground transition-colors">
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <div>
+            <div className="flex items-center gap-3">
+              <h1 className="text-2xl font-semibold text-foreground">{app.job?.role_title || "Application"}</h1>
+              <Badge variant={statusBadge[app.status] || "default"}>{app.status}</Badge>
+            </div>
+            <p className="text-sm text-secondary mt-1">{app.job?.company_name}</p>
+          </div>
         </div>
-        <div className="flex gap-2">
-          <span className="border border-[#39FF14] px-3 py-1 text-xs font-bold text-[#39FF14]">
-            {statusLabels[app.status] || app.status.toUpperCase()}
-          </span>
-          <Button onClick={() => deleteMutation.mutate()}
-            className="border border-red-500 text-red-400 hover:bg-[#051a02] text-[10px] px-2 py-1 cursor-pointer">
-            WITHDRAW
-          </Button>
-        </div>
+        <button
+          onClick={() => deleteMutation.mutate()}
+          className="rounded-md border border-border px-3 py-1.5 text-sm text-error hover:bg-error/10 transition-colors"
+        >
+          Withdraw
+        </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <div className="border border-[#1b8a0a] p-3">
-          <div className="text-[10px] text-[#1b8a0a] font-bold mb-2 uppercase">Job Info</div>
-          <div className="space-y-1 text-xs">
-            <div><span className="text-[#1b8a0a]">Company:</span> <span className="text-white">{app.job?.company_name}</span></div>
-            <div><span className="text-[#1b8a0a]">Role:</span> <span className="text-white">{app.job?.role_title}</span></div>
-            <div><span className="text-[#1b8a0a]">Location:</span> <span className="text-white">{app.job?.location || "N/A"}</span></div>
-            <div><span className="text-[#1b8a0a]">Applied:</span> <span className="text-white">{app.applied_at ? new Date(app.applied_at).toLocaleDateString() : "Not yet"}</span></div>
-            <div><span className="text-[#1b8a0a]">Via:</span> <span className="text-white">{app.applied_via || "N/A"}</span></div>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Job Info */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-sm font-medium">
+              <Briefcase className="h-4 w-4 text-primary" />
+              Job Details
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex items-center gap-2 text-sm">
+              <Building2 className="h-4 w-4 text-secondary" />
+              <span className="text-foreground">{app.job?.company_name}</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              <MapPin className="h-4 w-4 text-secondary" />
+              <span className="text-secondary">{app.job?.location || "Remote"}</span>
+            </div>
+            {app.applied_at && (
+              <div className="flex items-center gap-2 text-sm">
+                <Calendar className="h-4 w-4 text-secondary" />
+                <span className="text-secondary">Applied {new Date(app.applied_at).toLocaleDateString()}</span>
+              </div>
+            )}
+            {app.ats_score_at_apply != null && (
+              <div className="mt-3 pt-3 border-t border-border">
+                <span className="text-sm text-secondary">ATS Score: </span>
+                <span className={`text-sm font-semibold ${app.ats_score_at_apply >= 80 ? "text-success" : app.ats_score_at_apply >= 50 ? "text-warning" : "text-error"}`}>
+                  {app.ats_score_at_apply}
+                </span>
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-        <div className="border border-[#1b8a0a] p-3">
-          <div className="text-[10px] text-[#1b8a0a] font-bold mb-2 uppercase">ATS & Scores</div>
-          <div className="space-y-1 text-xs">
-            <div><span className="text-[#1b8a0a]">ATS Score:</span> <span className="text-[#39FF14]">{app.ats_score_at_apply ?? "N/A"}</span></div>
-            <div><span className="text-[#1b8a0a]">Follow-up:</span> <span className="text-white">{app.follow_up_date ? new Date(app.follow_up_date).toLocaleDateString() : "Not set"}</span></div>
-          </div>
-          <div className="mt-2">
-            <div className="text-[10px] text-[#1b8a0a] font-bold mb-1 uppercase">Quick Actions</div>
-            <div className="flex gap-1 flex-wrap">
+        {/* Quick Status */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Update Status</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap gap-2">
               {["applied", "screening", "interview", "offer", "rejected"].map((s) => (
-                <Button key={s} onClick={() => updateMutation.mutate({ status: s })} disabled={s === app.status}
-                  className="border border-[#1b8a0a] text-[#39FF14] hover:bg-[#051a02] text-[10px] px-1.5 py-0.5 cursor-pointer">
-                  {s.toUpperCase()}
-                </Button>
+                <button
+                  key={s}
+                  onClick={() => updateMutation.mutate({ status: s })}
+                  disabled={s === app.status}
+                  className="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted/10 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  {s.charAt(0).toUpperCase() + s.slice(1)}
+                </button>
               ))}
             </div>
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       </div>
 
-      {app.cover_letter && (
-        <div className="border border-[#1b8a0a] p-3">
-          <div className="text-[10px] text-[#1b8a0a] font-bold mb-2 uppercase">Cover Letter</div>
-          <div className="text-xs text-white whitespace-pre-wrap max-h-40 overflow-y-auto">{app.cover_letter}</div>
-        </div>
-      )}
+      {/* Notes */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Notes</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <textarea
+            defaultValue={app.notes || ""}
+            onBlur={(e) => updateMutation.mutate({ notes: e.target.value })}
+            className="w-full min-h-[100px] rounded-lg border border-input bg-background p-3 text-sm resize-y focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            placeholder="Add notes about this application..."
+          />
+        </CardContent>
+      </Card>
 
-      <div className="border border-[#1b8a0a] p-3">
-        <div className="text-[10px] text-[#1b8a0a] font-bold mb-2 uppercase">Notes</div>
-        <textarea defaultValue={app.notes || ""} onBlur={(e) => updateMutation.mutate({ notes: e.target.value })}
-          className="w-full bg-black border border-[#1b8a0a] text-[#39FF14] text-xs p-2 font-mono outline-none focus:border-[#39FF14] min-h-[80px]" />
-      </div>
-
-      <div className="border border-[#1b8a0a] p-3">
-        <div className="text-[10px] text-[#1b8a0a] font-bold mb-2 uppercase">Timeline</div>
-        <div className="space-y-2">
-          {(events.length === 0 && (!app.events || (app.events as any[]).length === 0)) ? (
-            <div className="text-xs text-[#1b8a0a] italic">No events recorded</div>
+      {/* Timeline */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Timeline</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {events.length === 0 ? (
+            <p className="text-sm text-secondary">No events recorded yet.</p>
           ) : (
-            (events.length > 0 ? events : (app.events as ApplicationEvent[] || [])).map((evt: ApplicationEvent) => (
-              <div key={evt.id} className="flex gap-3 border-l-2 border-[#39FF14] pl-3">
-                <div className="text-[10px] text-[#1b8a0a] w-24 flex-shrink-0">
-                  {new Date(evt.occurred_at).toLocaleDateString()}
-                </div>
-                <div className="flex-1">
-                  <div className="text-[10px] font-bold text-[#39FF14] uppercase">{evt.event_type.replace(/_/g, " ")}</div>
-                  <div className="text-xs text-white">
-                    {evt.from_status && <span className="text-[#1b8a0a]">{evt.from_status} → </span>}
-                    {evt.to_status && <span>{evt.to_status}</span>}
-                    {evt.notes && <div className="text-[10px] text-[#1b8a0a] mt-0.5">{evt.notes}</div>}
+            <ul className="space-y-4">
+              {events.map((evt) => (
+                <li key={evt.id} className="flex gap-4 border-l-2 border-primary pl-4">
+                  <div className="text-xs text-secondary w-24 flex-shrink-0 pt-0.5">
+                    {new Date(evt.occurred_at).toLocaleDateString()}
                   </div>
-                </div>
-              </div>
-            ))
+                  <div>
+                    <p className="text-sm font-medium text-foreground capitalize">{evt.event_type.replace(/_/g, " ")}</p>
+                    {(evt.from_status || evt.to_status) && (
+                      <p className="text-xs text-secondary mt-0.5">
+                        {evt.from_status && <span className="text-secondary">{evt.from_status} → </span>}
+                        {evt.to_status && <span className="text-foreground font-medium">{evt.to_status}</span>}
+                      </p>
+                    )}
+                    {evt.notes && <p className="text-xs text-secondary mt-1">{evt.notes}</p>}
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
-      </div>
+        </CardContent>
+      </Card>
+
+      {/* Cover Letter */}
+      {app.cover_letter && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Cover Letter</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="rounded-lg border border-border bg-background p-4 text-sm text-secondary whitespace-pre-wrap leading-relaxed max-h-60 overflow-y-auto">
+              {app.cover_letter}
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

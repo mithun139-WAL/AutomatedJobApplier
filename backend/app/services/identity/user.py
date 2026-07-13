@@ -5,12 +5,7 @@ import uuid
 from app.core.email import email_service, EmailData
 from app.core.security import (
     create_email_verification_token,
-    hash_password,
-    verify_password,
-)
-from app.domains.identity.models import User, UserPreferences, UserProfile
-from app.core.security import (
-    create_email_verification_token,
+    create_password_reset_token,
     decode_token,
     hash_password,
     verify_password,
@@ -143,5 +138,49 @@ class UserService(AbstractService):
             aggregate_id=str(user_id),
             event_type="UserLoginRecorded",
             payload={},
+        )
+        return ServiceResult.ok(user, events=[event])
+
+    async def forgot_password(self, email: str) -> ServiceResult[bool]:
+        user = await self._uow.users.get_by_email(email)
+        # Even if user doesn't exist, we return success to prevent email enumeration
+        if not user:
+            return ServiceResult.ok(True)
+
+        token = create_password_reset_token(email)
+        # In a real app, the frontend URL should come from settings
+        reset_url = f"http://localhost:3000/reset-password?token={token}"
+        email_data = EmailData(
+            to=user.email,
+            subject="Password Reset Request",
+            body=(
+                f"Hi {user.full_name or 'there'},<br><br>"
+                "We received a request to reset your password. Click the link below to reset it:<br>"
+                f"<a href='{reset_url}'>Reset Password</a><br><br>"
+                "If you did not make this request, you can safely ignore this email.<br>"
+                "This link will expire in 30 minutes."
+            ),
+        )
+        await email_service.send_email(email_data)
+        return ServiceResult.ok(True)
+
+    async def reset_password(self, token: str, new_password: str) -> ServiceResult[User]:
+        payload = decode_token(token)
+        if not payload or payload.get("type") != "password_reset":
+            return ServiceResult.fail("Invalid or expired reset token")
+
+        email = payload.get("sub")
+        if not email:
+            return ServiceResult.fail("Invalid token payload")
+
+        user = await self._uow.users.get_by_email(email)
+        if not user:
+            return ServiceResult.fail("User not found")
+
+        user.hashed_password = hash_password(new_password)
+        event = DomainEvent(
+            aggregate_id=str(user.id),
+            event_type="PasswordResetCompleted",
+            payload={"email": email},
         )
         return ServiceResult.ok(user, events=[event])

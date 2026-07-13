@@ -3,12 +3,12 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from sqlalchemy.orm import selectinload
-from sqlalchemy import select
+from fastapi.responses import FileResponse
+from pathlib import Path
+from app.services.storage.local import local_storage
 
 from app.core.auth import CurrentUser
 from app.core.uow import UnitOfWork
-from app.domains.resume.models import MasterResume, ResumeVersion
 from app.schemas.resume.resume import (
     MasterResumeCreate,
     MasterResumeDetailRead,
@@ -17,15 +17,16 @@ from app.schemas.resume.resume import (
     ResumeUploadResponse,
     ResumeVersionCreate,
     ResumeVersionRead,
+    ResumeFileRead,
     ResumeSkillRead,
     ResumeExperienceRead,
     ResumeEducationRead,
     ResumeProjectRead,
-    ResumeFileRead,
 )
 from app.services.resume import MasterResumeService, ResumeVersionService
 from app.services.resume.tailoring import ResumeTailorOrchestratorService
 from app.services.resume.upload import ResumeUploadService
+from app.services.resume_service import ResumeService
 from app.shared.dependencies import DBSession
 
 router = APIRouter(prefix="/resumes")
@@ -46,18 +47,6 @@ async def upload_resume(
     file: UploadFile = File(..., description="PDF or DOCX resume file (max 10 MB)"),
     name: str | None = Form(default=None, description="Optional resume name"),
 ):
-    """
-    Upload a PDF or DOCX resume.
-
-    Pipeline:
-    1. Backend validation (MIME, size, extension)
-    2. Store in MinIO
-    3. Extract text (PyMuPDF → pdfminer fallback for PDF; python-docx for DOCX)
-    4. Create MasterResume + ResumeFile records
-    5. Parse structured data (deterministic regex)
-    6. Populate skills / experience / education / projects
-    7. Return UploadResult
-    """
     uow = await _get_uow(db)
     service = ResumeUploadService(uow)
     result = await service.upload(
@@ -79,25 +68,44 @@ async def upload_resume(
 
 
 # ---------------------------------------------------------------------------
+# Download endpoint (Local Storage)
+# ---------------------------------------------------------------------------
+
+@router.get("/download/{bucket}/{key:path}", response_class=FileResponse)
+async def download_resume_file(
+    bucket: str,
+    key: str,
+    db: DBSession,
+    current_user: CurrentUser,
+):
+    """Download a resume file from local storage."""
+    # Ensure it's inside the allowed base path
+    file_path = local_storage._base_path / bucket / key
+    
+    # Basic security check to prevent directory traversal
+    try:
+        file_path.resolve().relative_to(local_storage._base_path.resolve())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid path")
+        
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+        
+    return FileResponse(file_path)
+
+
+# ---------------------------------------------------------------------------
 # List resumes
 # ---------------------------------------------------------------------------
 
 @router.get("", response_model=list[MasterResumeRead])
 async def list_resumes(db: DBSession, current_user: CurrentUser):
-    """Return all active master resumes for the current user (with file metadata)."""
     uow = await _get_uow(db)
-    stmt = (
-        select(MasterResume)
-        .options(selectinload(MasterResume.files))
-        .where(
-            MasterResume.user_id == current_user.id,
-            MasterResume.deleted_at.is_(None),
-        )
-        .order_by(MasterResume.created_at.desc())
-    )
-    result = await db.execute(stmt)
-    resumes = list(result.unique().scalars().all())
-    return resumes
+    service = ResumeService(uow)
+    result = await service.get_resume_list(current_user.id)
+    if not result.success:
+        raise HTTPException(status_code=404, detail=result.error)
+    return result.data
 
 
 # ---------------------------------------------------------------------------
@@ -110,87 +118,13 @@ async def get_resume(
     db: DBSession,
     current_user: CurrentUser,
 ):
-    """
-    Return full resume detail including:
-    - File metadata
-    - Parsed contact info
-    - Skills, Experience, Education, Projects from base version
-    """
     uow = await _get_uow(db)
-
-    # Load master resume with files
-    stmt = (
-        select(MasterResume)
-        .options(selectinload(MasterResume.files))
-        .where(MasterResume.id == resume_id, MasterResume.deleted_at.is_(None))
-    )
-    result = await db.execute(stmt)
-    master = result.unique().scalar_one_or_none()
-
-    if not master:
-        raise HTTPException(status_code=404, detail="Resume not found")
-    if master.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized to access this resume")
-
-    # Find base version (job_id=None, version_number=1 or latest with job_id IS NULL)
-    version_stmt = (
-        select(ResumeVersion)
-        .options(
-            selectinload(ResumeVersion.skill_entries),
-            selectinload(ResumeVersion.experience_entries),
-            selectinload(ResumeVersion.education_entries),
-            selectinload(ResumeVersion.projects),
-        )
-        .where(
-            ResumeVersion.master_resume_id == resume_id,
-            ResumeVersion.job_id.is_(None),
-            ResumeVersion.deleted_at.is_(None),
-        )
-        .order_by(ResumeVersion.version_number.asc())
-        .limit(1)
-    )
-    v_result = await db.execute(version_stmt)
-    base_version = v_result.unique().scalar_one_or_none()
-
-    # Extract contact info from content_json
-    contact = {}
-    if master.content_json and isinstance(master.content_json, dict):
-        contact = master.content_json.get("contact", {})
-
-    skills = []
-    experience = []
-    education = []
-    projects = []
-    base_version_id = None
-
-    if base_version:
-        base_version_id = base_version.id
-        skills = sorted(base_version.skill_entries, key=lambda s: s.sort_order)
-        experience = sorted(base_version.experience_entries, key=lambda e: e.sort_order)
-        education = sorted(base_version.education_entries, key=lambda e: e.sort_order)
-        projects = sorted(base_version.projects, key=lambda p: p.sort_order)
-
-    return MasterResumeDetailRead(
-        id=master.id,
-        user_id=master.user_id,
-        name=master.name,
-        is_default=master.is_default,
-        parsing_status=master.parsing_status,
-        parsed_at=master.parsed_at,
-        created_at=master.created_at,
-        updated_at=master.updated_at,
-        files=[ResumeFileRead.model_validate(f) for f in master.files],
-        base_version_id=base_version_id,
-        skills=[ResumeSkillRead.model_validate(s) for s in skills],
-        experience=[ResumeExperienceRead.model_validate(e) for e in experience],
-        education=[ResumeEducationRead.model_validate(e) for e in education],
-        projects=[ResumeProjectRead.model_validate(p) for p in projects],
-        contact_name=contact.get("name"),
-        contact_email=contact.get("email"),
-        contact_phone=contact.get("phone"),
-        contact_linkedin=contact.get("linkedin_url"),
-        contact_github=contact.get("github_url"),
-    )
+    service = ResumeService(uow)
+    result = await service.get_resume_detail(resume_id, current_user.id)
+    if not result.success:
+        status_code = 403 if "Not authorized" in (result.error or "") else 404
+        raise HTTPException(status_code=status_code, detail=result.error)
+    return result.data
 
 
 # ---------------------------------------------------------------------------

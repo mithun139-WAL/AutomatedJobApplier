@@ -357,6 +357,9 @@ class LLMProvider(str, enum.Enum):
     DEEPSEEK = "deepseek"
     GOOGLE = "google"
     MISTRAL = "mistral"
+    GROQ = "groq"
+    NVIDIA_NIM = "nvidia_nim"
+    OLLAMA = "ollama"
     LOCAL = "local"
     OTHER = "other"
 

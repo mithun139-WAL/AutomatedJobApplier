@@ -72,6 +72,12 @@ class Settings(BaseSettings):
     ALGORITHM: str = Field(default="HS256")
 
     # -----------------------------------------------------------------------
+    # Email
+    # -----------------------------------------------------------------------
+    RESEND_API_KEY: str = Field(default="")
+    EMAIL_FROM: str = Field(default="onboarding@resend.dev")
+
+    # -----------------------------------------------------------------------
     # S3 / MinIO Storage
     # -----------------------------------------------------------------------
     S3_ENDPOINT_URL: str = Field(
@@ -94,7 +100,27 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: str = Field(default="")
     DEEPSEEK_API_KEY: str = Field(default="")
 
-    # Ollama (primary AI provider)
+    # Provider selection
+    AI_PROVIDER: str = Field(
+        default="groq",
+        description="Default AI provider: groq, nim, ollama",
+    )
+
+    # Groq
+    GROQ_API_KEY: str = Field(default="")
+    GROQ_BASE_URL: str = Field(default="https://api.groq.com/openai/v1")
+    GROQ_DEFAULT_MODEL: str = Field(default="llama-3.1-70b-versatile")
+    GROQ_FAST_MODEL: str = Field(default="llama-3.1-8b-instant")
+    GROQ_TIMEOUT: int = Field(default=60)
+
+    # NVIDIA NIM
+    NVIDIA_NIM_API_KEY: str = Field(default="")
+    NVIDIA_NIM_BASE_URL: str = Field(default="https://integrate.api.nvidia.com/v1")
+    NVIDIA_NIM_DEFAULT_MODEL: str = Field(default="meta/llama-3.1-70b-instruct")
+    NVIDIA_NIM_EMBED_MODEL: str = Field(default="nvidia/nv-embed-qa-4")
+    NVIDIA_NIM_TIMEOUT: int = Field(default=60)
+
+    # Ollama
     OLLAMA_BASE_URL: str = Field(default="http://localhost:11434")
     OLLAMA_DEFAULT_MODEL: str = Field(default="llama3.1:8b")
     OLLAMA_HIGH_QUALITY_MODEL: str = Field(default="qwen2.5:32b")
@@ -104,6 +130,26 @@ class Settings(BaseSettings):
     # ATS optimization defaults
     ATS_TARGET_SCORE: int = Field(default=85)
     ATS_MAX_ITERATIONS: int = Field(default=3)
+
+    # -----------------------------------------------------------------------
+    # Hiring Agent (interviewstreet/hiring-agent integration)
+    # -----------------------------------------------------------------------
+    GITHUB_TOKEN: str = Field(
+        default="",
+        description="GitHub PAT for optional resume enrichment. Leave empty to skip GitHub enrichment.",
+    )
+    HIRING_AGENT_PROVIDER: str = Field(
+        default="groq",
+        description="Provider for hiring-agent evaluation: groq or nvidia_nim",
+    )
+    HIRING_AGENT_MODEL: str = Field(
+        default="",
+        description="Model override for hiring-agent. Uses provider default if empty.",
+    )
+    HIRING_AGENT_GITHUB_ENRICHMENT: bool = Field(
+        default=False,
+        description="Enable GitHub profile enrichment during enhanced ATS evaluation.",
+    )
 
     # -----------------------------------------------------------------------
     # Qdrant (Vector DB — Phase 2+)

@@ -14,7 +14,7 @@ from app.services.base.service import AbstractService, ServiceResult
 from app.services.resume.extraction import ResumeExtractionService
 from app.services.resume.parser import ResumeParserService
 from app.services.resume.population import ResumeStructuredDataService
-from app.services.storage.s3 import s3_storage
+from app.services.storage.local import local_storage
 
 logger = logging.getLogger(__name__)
 
@@ -130,20 +130,18 @@ class ResumeUploadService(AbstractService):
             len(extracted_text), extraction_meta,
         )
 
-        # 4. Upload to MinIO
+        # 4. Upload to Local Storage
         file_type = self.ALLOWED_MIME_TYPES[content_type]
-        user_prefix = str(user_id)
-        timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-        unique_id = uuid.uuid4().hex[:8]
-        object_key = f"{user_prefix}/{timestamp}_{unique_id}.{file_type}"
+        file_id = uuid.uuid4()
+        object_key = f"{user_id}/{file_id}.{file_type}"
 
         try:
-            await s3_storage.ensure_bucket_exists()
+            await local_storage.ensure_bucket_exists()
             file_obj.seek(0)
-            await s3_storage.upload_file(file_obj, object_key, content_type)
-            logger.info("Uploaded to MinIO: bucket=%s key=%s", s3_storage._bucket, object_key)
+            await local_storage.upload_file(file_obj, object_key, content_type)
+            logger.info("Uploaded to Local: bucket=%s key=%s", local_storage._bucket, object_key)
         except Exception as exc:
-            logger.exception("MinIO upload failed")
+            logger.exception("Local upload failed")
             return ServiceResult.fail(f"File storage failed: {str(exc)}")
 
         # 5. Create MasterResume
@@ -165,7 +163,7 @@ class ResumeUploadService(AbstractService):
         resume_file = ResumeFile(
             resume_id=master.id,
             file_type=file_type,
-            s3_bucket=s3_storage._bucket,
+            s3_bucket=local_storage._bucket,
             s3_key=object_key,
             file_size=len(raw_bytes),
             mime_type=content_type,

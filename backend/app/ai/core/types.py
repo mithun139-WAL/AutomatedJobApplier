@@ -10,6 +10,7 @@ from typing import Any
 class TaskType(str, Enum):
     RESUME_TAILORING = "resume_tailoring"
     ATS_EVALUATION = "ats_evaluation"
+    ATS_EVALUATION_ENHANCED = "ats_evaluation_enhanced"
     JOB_MATCHING = "job_matching"
     JOB_SCRAPING = "job_scraping"
     COVER_LETTER = "cover_letter"
@@ -28,6 +29,7 @@ class AIRequest:
     max_tokens: int = 4096
     response_schema: dict | None = None
     domain_ids: dict[str, uuid.UUID] = field(default_factory=dict)
+    capabilities: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -43,6 +45,9 @@ class AIResponse:
     latency_ms: int = 0
     model: str = ""
     finish_reason: str = ""
+    cost: float | None = None
+    provider: str = ""
+    request_id: str = ""
 
 
 @dataclass

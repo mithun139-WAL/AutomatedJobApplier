@@ -4,7 +4,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, Query
 
-from app.core.auth import CurrentUser
+from app.core.auth import CurrentUser, OptionalUser
 from app.core.uow import UnitOfWork
 from app.services.observability import ObservabilityService
 from app.shared.dependencies import DBSession
@@ -18,9 +18,9 @@ async def _get_uow(db: DBSession) -> UnitOfWork:
 
 @router.get("/dashboard")
 async def get_dashboard(
+    db: DBSession,
     days: int = Query(7, ge=1, le=90),
-    current_user: CurrentUser = None,
-    db: DBSession = None,
+    current_user: OptionalUser = None,
 ):
     uow = await _get_uow(db)
     service = ObservabilityService(uow)
@@ -35,8 +35,8 @@ async def get_dashboard(
 
 @router.get("/agents")
 async def get_agent_performance(
+    db: DBSession,
     days: int = Query(30, ge=1, le=365),
-    db: DBSession = None,
 ):
     uow = await _get_uow(db)
     service = ObservabilityService(uow)
@@ -48,11 +48,11 @@ async def get_agent_performance(
 
 @router.get("/runs")
 async def get_recent_runs(
+    db: DBSession,
     limit: int = Query(50, ge=1, le=200),
     status: str | None = Query(None),
     agent_name: str | None = Query(None),
-    current_user: CurrentUser = None,
-    db: DBSession = None,
+    current_user: OptionalUser = None,
 ):
     uow = await _get_uow(db)
     service = ObservabilityService(uow)
@@ -70,7 +70,7 @@ async def get_recent_runs(
 @router.get("/runs/{run_id}")
 async def get_run_detail(
     run_id: uuid.UUID,
-    db: DBSession = None,
+    db: DBSession,
 ):
     uow = await _get_uow(db)
     service = ObservabilityService(uow)
@@ -82,8 +82,8 @@ async def get_run_detail(
 
 @router.get("/jobs")
 async def get_background_jobs(
+    db: DBSession,
     queue: str = Query("default"),
-    db: DBSession = None,
 ):
     try:
         from app.core.jobs import job_queue

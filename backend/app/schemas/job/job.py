@@ -136,3 +136,9 @@ class ResumeVersionDiffResponse(BaseModel):
     old_content: str | None = None
     new_content: str | None = None
     changes: list[dict] = []
+
+
+class FinalizeDraftJobRequest(BaseModel):
+    company_name: str
+    role_title: str
+

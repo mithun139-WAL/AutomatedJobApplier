@@ -89,3 +89,11 @@ class ATSOptimizationRunStart(BaseModel):
     max_iterations: int = 3
     target_score: int = 85
     model_override: str | None = None
+
+
+class InstantEvaluationRequest(BaseModel):
+    resume_version_id: uuid.UUID
+    job_description: str | None = None
+    job_url: str | None = None
+    github_username: str | None = None
+

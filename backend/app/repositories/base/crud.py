@@ -40,6 +40,9 @@ class ReadRepository(Generic[T]):
         result = await self.session.execute(stmt)
         return result.unique().scalar_one_or_none()
 
+    async def get_by_id(self, id: uuid.UUID, include_deleted: bool = False) -> T | None:
+        return await self.get(id, include_deleted=include_deleted)
+
     async def get_many(
         self, ids: list[uuid.UUID], include_deleted: bool = False
     ) -> list[T]:

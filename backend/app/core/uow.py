@@ -74,6 +74,12 @@ class UnitOfWork:
         self._session_factory = session_factory
         self._session = session
 
+    @property
+    def session(self) -> AsyncSession:
+        if self._session is None:
+            raise RuntimeError("UnitOfWork session not initialized")
+        return self._session
+
     @classmethod
     def from_session(cls, session: AsyncSession) -> UnitOfWork:
         uow = cls(session_factory=None, session=session)
@@ -92,6 +98,12 @@ class UnitOfWork:
         else:
             await self._session.rollback()
         await self._session.close()
+
+    async def commit(self) -> None:
+        await self._session.commit()
+
+    async def rollback(self) -> None:
+        await self._session.rollback()
 
     async def flush(self) -> None:
         await self._session.flush()

@@ -1,42 +1,45 @@
 "use client";
 
-import React, { useState } from "react";
-import JobDashboard from "@/components/observability/JobDashboard";
-import ConsoleMonitor from "@/components/observability/ConsoleMonitor";
-import "./terminal.css";
-
-type Tab = "dashboard" | "terminal";
+import React from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Activity } from "lucide-react";
 
 export default function ObservabilityPage() {
-  const [activeTab, setActiveTab] = useState<Tab>("dashboard");
-
   return (
-    <div className="w-full min-h-[calc(100vh-4rem)] bg-black p-4 crt-scrollbar">
-      {/* Tab Navigation */}
-      <div className="flex gap-4 mb-6 border-b border-slate-800 pb-2">
-        <button
-          onClick={() => setActiveTab("dashboard")}
-          className={`text-sm font-medium transition-colors cursor-pointer pb-2 -mb-2.5 ${
-            activeTab === "dashboard"
-              ? "text-indigo-400 border-b-2 border-indigo-400"
-              : "text-slate-500 hover:text-slate-300"
-          }`}
-        >
-          Job Dashboard
-        </button>
-        <button
-          onClick={() => setActiveTab("terminal")}
-          className={`text-sm font-medium transition-colors cursor-pointer pb-2 -mb-2.5 ${
-            activeTab === "terminal"
-              ? "text-indigo-400 border-b-2 border-indigo-400"
-              : "text-slate-500 hover:text-slate-300"
-          }`}
-        >
-          Terminal Monitor
-        </button>
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-semibold text-foreground">Observability</h1>
+        <p className="text-sm text-secondary mt-1">System monitoring and logs</p>
       </div>
 
-      {activeTab === "dashboard" ? <JobDashboard /> : <ConsoleMonitor />}
+      <div className="grid grid-cols-3 gap-4">
+        {[
+          { label: "API Requests", value: "1,234" },
+          { label: "Error Rate", value: "0.02%" },
+          { label: "Avg Response", value: "145ms" },
+        ].map((stat) => (
+          <Card key={stat.label}>
+            <CardContent className="p-6">
+              <p className="text-sm text-secondary">{stat.label}</p>
+              <p className="text-2xl font-bold text-foreground mt-1">{stat.value}</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-sm font-medium">
+            <Activity className="h-4 w-4 text-primary" />
+            System Logs
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="rounded-lg border border-border bg-background p-4">
+            <pre className="text-xs text-secondary font-mono">No log data available.</pre>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

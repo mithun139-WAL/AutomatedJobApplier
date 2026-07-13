@@ -1,135 +1,113 @@
 "use client";
 
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { useAuth } from "@/hooks/useAuth";
-import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
+import api from "@/lib/api";
+import { AlertCircle } from "lucide-react";
 
 export default function SignInPage() {
-  const { login } = useAuth();
-  const router = useRouter();
-
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("expired") === "true") {
+        setSessionExpired(true);
+      }
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
+    setError(null);
     setIsLoading(true);
 
     try {
-      await login(email, password);
-      router.push("/jobs");
+      const data: any = await api.post("/auth/login", { email, password }, undefined, true);
+      if (data?.access_token) {
+        localStorage.setItem("access_token", data.access_token);
+      }
+      window.location.href = "/";
     } catch (err: any) {
-      console.error(err);
-      setErrorMsg(err.message || "Invalid email or password. Please try again.");
+      console.error("Sign in failed:", err);
+      setError(err.message || "Failed to sign in. Please check your credentials.");
     } finally {
       setIsLoading(false);
     }
   };
-
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight text-white bg-clip-text bg-gradient-to-r from-white via-slate-100 to-slate-300">
-          Welcome back
-        </h1>
-        <p className="text-sm text-slate-400">
-          Access your job search agent control center
-        </p>
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-semibold text-foreground">Welcome back</h1>
+        <p className="text-sm text-secondary mt-1">Sign in to your account</p>
       </div>
 
-      {errorMsg && (
-        <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-400 flex items-start gap-2">
-          <svg className="h-4 w-4 shrink-0 text-rose-500 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-          </svg>
-          <span>{errorMsg}</span>
-        </div>
-      )}
-
-      {/* Form */}
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Email Address */}
-        <div className="space-y-1.5">
-          <label htmlFor="email" className="text-xs font-semibold text-slate-300 tracking-wide uppercase">
-            Email address
+      <form
+        className="space-y-4"
+        onSubmit={handleSubmit}
+      >
+        {sessionExpired && (
+          <div className="rounded-md bg-amber-500/10 border border-amber-500/30 p-3 text-sm text-amber-500 flex items-start gap-2.5 animate-in fade-in slide-in-from-top-2 duration-300">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold">Session Expired</p>
+              <p className="text-xs text-amber-500/80 mt-0.5">Your token is invalid or expired. Please sign in again to continue.</p>
+            </div>
+          </div>
+        )}
+        {error && (
+          <div className="rounded-md bg-error/10 p-3 text-sm text-error">
+            {error}
+          </div>
+        )}
+        <div>
+          <label htmlFor="email" className="text-sm font-medium text-foreground">
+            Email
           </label>
           <input
             id="email"
             type="email"
             required
-            autoComplete="email"
-            placeholder="jane@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            disabled={isLoading}
-            className="block w-full px-3.5 py-2.5 bg-slate-900/60 border border-slate-800/80 rounded-lg text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/40 transition-all disabled:opacity-50"
+            className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            placeholder="you@example.com"
           />
         </div>
 
-        {/* Password */}
-        <div className="space-y-1.5">
-          <div className="flex justify-between items-center">
-            <label htmlFor="password" className="text-xs font-semibold text-slate-300 tracking-wide uppercase">
-              Password
-            </label>
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={() => setShowPassword(!showPassword)}
-              className="text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
-            >
-              {showPassword ? "Hide" : "Show"}
-            </button>
-          </div>
+        <div>
+          <label htmlFor="password" className="text-sm font-medium text-foreground">
+            Password
+          </label>
           <input
             id="password"
-            type={showPassword ? "text" : "password"}
+            type="password"
             required
-            placeholder="••••••••"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            disabled={isLoading}
-            className="block w-full px-3.5 py-2.5 bg-slate-900/60 border border-slate-800/80 rounded-lg text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/40 transition-all disabled:opacity-50"
+            className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            placeholder="Enter your password"
           />
         </div>
 
-        {/* Submit Button */}
-        <div className="pt-2">
-          <Button
-            type="submit"
-            disabled={isLoading}
-            className="w-full h-10 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-medium shadow-[0_0_15px_rgba(99,102,241,0.2)] hover:shadow-[0_0_20px_rgba(99,102,241,0.35)] transition-all flex justify-center items-center gap-2 cursor-pointer disabled:opacity-50 disabled:shadow-none"
-          >
-            {isLoading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin text-white" />
-                <span>Syncing credentials...</span>
-              </>
-            ) : (
-              <span>Decrypt & Connect</span>
-            )}
-          </Button>
-        </div>
+        <button
+          type="submit"
+          disabled={isLoading}
+          className="inline-flex w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
+        >
+          {isLoading ? "Signing In..." : "Sign In"}
+        </button>
       </form>
 
-      {/* Redirect Footer */}
-      <div className="text-center pt-2">
-        <p className="text-sm text-slate-400">
-          New to the system?{" "}
-          <Link href="/sign-up" className="text-indigo-400 hover:text-indigo-300 font-medium hover:underline">
-            Create account
-          </Link>
-        </p>
+      <div className="text-center text-sm text-secondary">
+        <Link href="/sign-up" className="text-primary hover:underline">
+          Create an account
+        </Link>
       </div>
     </div>
   );
 }
-

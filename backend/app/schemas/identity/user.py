@@ -137,3 +137,12 @@ class RefreshRequest(BaseModel):
 class LogoutResponse(BaseModel):
     message: str
     success: bool = True
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    password: str

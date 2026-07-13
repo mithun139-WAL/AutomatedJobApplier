@@ -11,6 +11,7 @@ class ATSEvaluationService(AbstractService):
 
     async def create_evaluation(
         self,
+        user_id: uuid.UUID,
         resume_version_id: uuid.UUID,
         job_id: uuid.UUID,
         overall_score: float,
@@ -18,7 +19,7 @@ class ATSEvaluationService(AbstractService):
         iteration_number: int = 1,
     ) -> ServiceResult[ATSEvaluation]:
         evaluation = ATSEvaluation(
-            user_id=uuid.uuid4(),
+            user_id=user_id,
             resume_version_id=resume_version_id,
             job_id=job_id,
             ats_score=overall_score,

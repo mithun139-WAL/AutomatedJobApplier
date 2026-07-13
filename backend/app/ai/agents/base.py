@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 
 from app.ai.core.types import AIResponse, TaskType
 from app.ai.executors.pipeline import AIExecutionPipeline
-from app.ai.providers.base import AbstractProvider
+from app.ai.providers.base import BaseProvider
 from app.ai.providers.factory import ProviderFactory
 from app.services.ai.agent import AgentService
 from app.services.ai.llm import LLMService
@@ -22,7 +22,7 @@ class BaseAgent(ABC):
         self._agent_svc = agent_svc
         self._llm_svc = llm_svc
         self._pipeline = AIExecutionPipeline(
-            agent_svc, llm_svc, provider or ProviderFactory.get_default()
+            agent_svc, llm_svc, provider
         )
 
     @property

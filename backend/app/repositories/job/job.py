@@ -70,11 +70,19 @@ class JobRepository(GenericRepository[Job]):
         count_stmt = (
             select(func.count())
             .select_from(Job)
-            .where(Job.user_id == user_id, Job.deleted_at.is_(None))
+            .where(
+                Job.user_id == user_id,
+                Job.status != "draft",
+                Job.deleted_at.is_(None)
+            )
         )
         data_stmt = (
             select(Job)
-            .where(Job.user_id == user_id, Job.deleted_at.is_(None))
+            .where(
+                Job.user_id == user_id,
+                Job.status != "draft",
+                Job.deleted_at.is_(None)
+            )
             .order_by(Job.created_at.desc())
         )
         if filters:
@@ -99,25 +107,50 @@ class JobRepository(GenericRepository[Job]):
         pagination: PaginationParams | None = None,
     ) -> Page[Job]:
         pagination = pagination or PaginationParams()
-        tsquery = func.plainto_tsquery("english", query)
-        tsvector = func.to_tsvector("english", Job.description_md)
+        if not query or not query.strip():
+            user_id = filters.get("user_id") if filters else None
+            if user_id:
+                return await self.list_active(user_id, filters, pagination)
+            
+            count_stmt = (
+                select(func.count())
+                .select_from(Job)
+                .where(
+                    Job.status != "draft",
+                    Job.deleted_at.is_(None)
+                )
+            )
+            data_stmt = (
+                select(Job)
+                .where(
+                    Job.status != "draft",
+                    Job.deleted_at.is_(None)
+                )
+                .order_by(Job.created_at.desc())
+            )
+        else:
+            tsquery = func.plainto_tsquery("english", query)
+            tsvector = func.to_tsvector("english", Job.description_md)
 
-        count_stmt = (
-            select(func.count())
-            .select_from(Job)
-            .where(
-                tsvector.op("@@")(tsquery),
-                Job.deleted_at.is_(None),
+            count_stmt = (
+                select(func.count())
+                .select_from(Job)
+                .where(
+                    tsvector.op("@@")(tsquery),
+                    Job.status != "draft",
+                    Job.deleted_at.is_(None),
+                )
             )
-        )
-        data_stmt = (
-            select(Job)
-            .where(
-                tsvector.op("@@")(tsquery),
-                Job.deleted_at.is_(None),
+            data_stmt = (
+                select(Job)
+                .where(
+                    tsvector.op("@@")(tsquery),
+                    Job.status != "draft",
+                    Job.deleted_at.is_(None),
+                )
+                .order_by(func.ts_rank(tsvector, tsquery).desc())
             )
-            .order_by(func.ts_rank(tsvector, tsquery).desc())
-        )
+
         if filters:
             for field, value in filters.items():
                 col = getattr(Job, field, None)

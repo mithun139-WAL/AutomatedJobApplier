@@ -90,6 +90,7 @@ python-dateutil==2.9.0
 pytz==2024.2
 ujson==5.10.0                   # Fast JSON serialization
 structlog==24.4.0               # Structured logging
+resend==2.32.2                  # Resend email API client
 
 # ------------------------------------------------------------------------------
 # Testing
@@ -99,3 +100,4 @@ pytest-asyncio==0.24.0
 pytest-cov==6.0.0
 httpx==0.28.1                   # AsyncClient for FastAPI tests
 factory-boy==3.3.1              # Test fixtures
+jsonschema==4.22.1

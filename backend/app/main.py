@@ -162,13 +162,23 @@ def create_app() -> FastAPI:
     @app.get("/ready", tags=["system"])
     async def readiness_check():
         from app.database import async_engine
+        from app.ai.providers.factory import ProviderFactory
 
         try:
             async with async_engine.connect() as conn:
                 await conn.execute("SELECT 1")
-            return {"status": "ready"}
-        except Exception as e:
-            return {"status": "not_ready", "detail": str(e)}
+        except Exception:
+            return {"status": "not_ready", "detail": "database_unavailable"}
+
+        try:
+            provider = ProviderFactory.get_default()
+            status_result = await provider.health()
+            if not status_result.healthy:
+                return {"status": "not_ready", "detail": "ai_provider_unhealthy"}
+        except Exception:
+            return {"status": "not_ready", "detail": "ai_provider_check_failed"}
+
+        return {"status": "ready"}
 
     return app
 

@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
 from app.core.uow import UnitOfWork
 from app.database import AsyncSessionLocal
 from app.schemas.interview.interview import InterviewCreate, InterviewRead
 from app.services.interview import InterviewService, InterviewPrepService
+from app.core.auth import CurrentUser
+from app.domains.identity.models import User
 from app.shared.dependencies import DBSession
 
 router = APIRouter(prefix="/interviews")
@@ -18,12 +20,12 @@ async def _get_uow(db: DBSession) -> UnitOfWork:
 
 
 @router.post("", response_model=InterviewRead, status_code=201)
-async def create_interview(body: InterviewCreate, db: DBSession):
+async def create_interview(body: InterviewCreate, db: DBSession, current_user: CurrentUser):
     uow = await _get_uow(db)
     service = InterviewService(uow)
     result = await service.create_for_application(
         application_id=body.application_id,
-        user_id=uuid.uuid4(),
+        user_id=current_user.id,
         scheduled_at=body.scheduled_at,
     )
     if not result.success:

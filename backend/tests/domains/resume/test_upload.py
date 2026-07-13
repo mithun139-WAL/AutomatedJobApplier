@@ -159,7 +159,7 @@ class TestUploadPipeline:
         uow = _make_uow()
 
         # Mock S3 storage
-        with patch("app.services.resume.upload.s3_storage") as mock_s3:
+        with patch("app.services.resume.upload.local_storage") as mock_s3:
             mock_s3.ensure_bucket_exists = AsyncMock()
             mock_s3.upload_file = AsyncMock()
             mock_s3._bucket = "resumes"
@@ -189,7 +189,7 @@ class TestUploadPipeline:
         # Pass a corrupted PDF (not a real PDF)
         f = _make_upload_file("corrupt.pdf", "application/pdf", b"%FAKE_PDF_NOT_REAL")
 
-        with patch("app.services.resume.upload.s3_storage") as mock_s3:
+        with patch("app.services.resume.upload.local_storage") as mock_s3:
             mock_s3.ensure_bucket_exists = AsyncMock()
             mock_s3.upload_file = AsyncMock()
             mock_s3._bucket = "resumes"

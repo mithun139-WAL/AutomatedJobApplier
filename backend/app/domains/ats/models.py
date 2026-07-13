@@ -156,6 +156,29 @@ class ATSEvaluation(TimestampMixin, Base):
         String(255), nullable=True, doc="e.g., 'gpt-4o', 'claude-3-5-sonnet'"
     )
 
+    # Hiring-agent enhanced evaluation (interviewstreet/hiring-agent integration)
+    hiring_agent_scores: Mapped[dict | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        doc=(
+            "Full hiring-agent category scores. Structure: "
+            "{'scores': {open_source, self_projects, production, technical_skills}, "
+            "'bonus_points': {...}, 'deductions': {...}, 'total_score': int, "
+            "'hire_recommendation': str, 'summary': str, 'top_strengths': [], 'key_gaps': []}"
+        ),
+    )
+    github_username: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+        doc="GitHub username used for enrichment (if any).",
+    )
+    github_enriched: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+        doc="True if GitHub data was fetched and used in this evaluation.",
+    )
+
     # Threshold check
     passed_threshold: Mapped[bool | None] = mapped_column(
         Boolean,

@@ -10,6 +10,7 @@ from app.ai.agents.interview_researcher import (
 )
 from app.ai.agents.job_matcher import JobMatcherAgent
 from app.ai.agents.job_scraper import JobScraperAgent
+from app.ai.agents.hiring_agent_evaluator import HiringAgentEvaluatorAgent
 from app.ai.agents.resume_tailor import ResumeTailorAgent
 from app.services.ai.agent import AgentService
 from app.services.ai.llm import LLMService
@@ -42,3 +43,4 @@ AgentRegistry.register("cover_letter_generator", CoverLetterAgent)
 AgentRegistry.register("interview_researcher", InterviewResearcherAgent)
 AgentRegistry.register("interview_prep", InterviewPrepAgent)
 AgentRegistry.register("analytics_agent", AnalyticsAgent)
+AgentRegistry.register("hiring_agent_evaluator", HiringAgentEvaluatorAgent)

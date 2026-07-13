@@ -26,6 +26,8 @@ from app.schemas.identity.user import (
     UserSkillRead,
     UserUpdate,
     LogoutResponse,
+    ForgotPasswordRequest,
+    ResetPasswordRequest,
 )
 from app.services.identity import UserPreferencesService, UserProfileService, UserService
 from app.shared.dependencies import DBSession
@@ -55,6 +57,26 @@ async def verify_email(token: str, db: DBSession):
     if not result.success:
         raise HTTPException(status_code=400, detail=result.error)
     return {"message": "Email verified successfully. You can now log in."}
+
+
+@router.post("/forgot-password", status_code=200)
+async def forgot_password(body: ForgotPasswordRequest, db: DBSession):
+    uow = await _get_uow(db)
+    service = UserService(uow)
+    result = await service.forgot_password(body.email)
+    if not result.success:
+        raise HTTPException(status_code=400, detail=result.error)
+    return {"message": "Password reset email sent if the account exists."}
+
+
+@router.post("/reset-password", status_code=200)
+async def reset_password(body: ResetPasswordRequest, db: DBSession):
+    uow = await _get_uow(db)
+    service = UserService(uow)
+    result = await service.reset_password(body.token, body.password)
+    if not result.success:
+        raise HTTPException(status_code=400, detail=result.error)
+    return {"message": "Password has been reset successfully."}
 
 
 @router.post("/login", response_model=TokenRead)
@@ -108,7 +130,7 @@ async def refresh(body: RefreshRequest, response: Response, db: DBSession):
 
 
 @router.post("/logout", response_model=LogoutResponse)
-async def logout(response: Response, current_user: CurrentUser = None):
+async def logout(response: Response):
     clear_auth_cookies(response)
     return LogoutResponse(message="Logged out successfully")
 

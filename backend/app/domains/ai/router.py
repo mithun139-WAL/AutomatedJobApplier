@@ -2,13 +2,10 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
 
-from app.ai.agents.registry import AgentRegistry
-from app.ai.core.types import TaskType
+from app.ai.utils.tracking import track_agent_execution
 from app.core.uow import UnitOfWork
-from app.domains.ai.models import Agent
-from app.core.auth import get_current_user
 from app.domains.identity.models import User
 from app.schemas.ai.ai import (
     AgentRead,
@@ -26,8 +23,9 @@ from app.schemas.ai.ai import (
     ResumeTailorRequest,
 )
 from app.services.ai import AgentService, LLMService
-from app.services.base.service import ServiceResult
+from app.core.auth import get_current_user, CurrentUser
 from app.shared.dependencies import DBSession
+from app.services.ai.dependencies import safe_service_call
 
 router = APIRouter(prefix="/ai")
 
@@ -36,47 +34,18 @@ async def _get_uow(db: DBSession) -> UnitOfWork:
     return UnitOfWork.from_session(db)
 
 
-async def _execute_agent(
-    db: DBSession,
-    agent_name: str,
-    user_id: uuid.UUID,
-    **kwargs,
-) -> dict:
-    uow = await _get_uow(db)
-    agent_svc = AgentService(uow)
-    llm_svc = LLMService(uow)
-
-    agent = AgentRegistry.get(agent_name, agent_svc, llm_svc)
-    if not agent:
-        raise HTTPException(status_code=404, detail=f"Agent '{agent_name}' not found")
-
-    result = await agent.execute(user_id=user_id, **kwargs)
-    if not result.success:
-        raise HTTPException(status_code=500, detail=result.error)
-
-    return {
-        "success": True,
-        "data": result.data or {"text": result.text},
-        "confidence": result.confidence,
-        "model": result.model,
-        "tokens_input": result.tokens_input,
-        "tokens_output": result.tokens_output,
-        "latency_ms": result.latency_ms,
-    }
-
-
 # ---------------------------------------------------------------------------
 # Agent run lifecycle
 # ---------------------------------------------------------------------------
 
 
 @router.post("/agent-runs", response_model=AgentRunRead, status_code=201)
-async def create_agent_run(body: AgentRunCreate, db: DBSession):
+async def create_agent_run(body: AgentRunCreate, db: DBSession, current_user: CurrentUser):
     uow = await _get_uow(db)
     service = AgentService(uow)
     result = await service.create_run(
         agent_name=body.agent_name,
-        user_id=uuid.uuid4(),
+        user_id=current_user.id,
         input_data=body.input_payload,
     )
     if not result.success:
@@ -86,48 +55,22 @@ async def create_agent_run(body: AgentRunCreate, db: DBSession):
 
 @router.get("/agent-runs", response_model=AgentRunListResponse)
 async def list_agent_runs(
+    db: DBSession,
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     status: str | None = Query(None),
     agent_name: str | None = Query(None),
     current_user: User | None = Depends(get_current_user),
-    db: DBSession = None,
 ):
-    from sqlalchemy import select, func
-    from app.domains.ai.models import AgentRun
-    
-    stmt = select(AgentRun)
-    count_stmt = select(func.count()).select_from(AgentRun)
-    
-    if current_user:
-        stmt = stmt.where((AgentRun.user_id == current_user.id) | (AgentRun.user_id == None))
-        count_stmt = count_stmt.where((AgentRun.user_id == current_user.id) | (AgentRun.user_id == None))
-        
-    if status:
-        stmt = stmt.where(AgentRun.status == status)
-        count_stmt = count_stmt.where(AgentRun.status == status)
-    if agent_name:
-        stmt = stmt.where(AgentRun.agent_name == agent_name)
-        count_stmt = count_stmt.where(AgentRun.agent_name == agent_name)
-        
-    offset = (page - 1) * limit
-    stmt = stmt.order_by(AgentRun.created_at.desc()).offset(offset).limit(limit)
-    
-    total_result = await db.execute(count_stmt)
-    total = total_result.scalar() or 0
-    
-    items_result = await db.execute(stmt)
-    items = list(items_result.unique().scalars().all())
-    
-    pages = max(1, (total + limit - 1) // limit)
-    
-    return {
-        "items": items,
-        "total": total,
-        "page": page,
-        "pages": pages,
-        "size": len(items)
-    }
+    uow = await _get_uow(db)
+    result = await AgentService(uow).list_runs(
+        user_id=current_user.id if current_user else None,
+        status=status,
+        agent_name=agent_name,
+        page=page,
+        limit=limit,
+    )
+    return result
 
 
 @router.get("/agent-runs/{run_id}", response_model=AgentRunDetailRead)
@@ -147,14 +90,16 @@ async def list_agents(db: DBSession):
 
 
 # ---------------------------------------------------------------------------
-# Agent execution endpoints
+# Agent execution endpoints (delegated through tracking service)
 # ---------------------------------------------------------------------------
 
 
 @router.post("/agents/resume-tailor")
-async def run_resume_tailor(body: ResumeTailorRequest, db: DBSession):
-    return await _execute_agent(
-        db, "resume_tailor", body.user_id or uuid.uuid4(),
+@safe_service_call
+async def run_resume_tailor(body: ResumeTailorRequest, db: DBSession, current_user: CurrentUser):
+    uow = await _get_uow(db)
+    return await track_agent_execution(
+        uow, "resume_tailor", body.user_id or current_user.id,
         job_description=body.job_description,
         master_resume=body.master_resume,
         previous_score=body.previous_score or 0,
@@ -164,9 +109,11 @@ async def run_resume_tailor(body: ResumeTailorRequest, db: DBSession):
 
 
 @router.post("/agents/ats-evaluate")
-async def run_ats_evaluation(body: AtsEvaluationRequest, db: DBSession):
-    return await _execute_agent(
-        db, "ats_evaluator", body.user_id or uuid.uuid4(),
+@safe_service_call
+async def run_ats_evaluation(body: AtsEvaluationRequest, db: DBSession, current_user: CurrentUser):
+    uow = await _get_uow(db)
+    return await track_agent_execution(
+        uow, "ats_evaluator", body.user_id or current_user.id,
         job_description=body.job_description,
         resume_content=body.resume_content,
         model_override=body.model_override,
@@ -174,9 +121,11 @@ async def run_ats_evaluation(body: AtsEvaluationRequest, db: DBSession):
 
 
 @router.post("/agents/job-match")
-async def run_job_match(body: JobMatchRequest, db: DBSession):
-    return await _execute_agent(
-        db, "job_matcher", body.user_id or uuid.uuid4(),
+@safe_service_call
+async def run_job_match(body: JobMatchRequest, db: DBSession, current_user: CurrentUser):
+    uow = await _get_uow(db)
+    return await track_agent_execution(
+        uow, "job_matcher", body.user_id or current_user.id,
         job_description=body.job_description,
         resume_content=body.resume_content,
         model_override=body.model_override,
@@ -184,9 +133,11 @@ async def run_job_match(body: JobMatchRequest, db: DBSession):
 
 
 @router.post("/agents/cover-letter")
-async def run_cover_letter(body: CoverLetterRequest, db: DBSession):
-    return await _execute_agent(
-        db, "cover_letter_generator", body.user_id or uuid.uuid4(),
+@safe_service_call
+async def run_cover_letter(body: CoverLetterRequest, db: DBSession, current_user: CurrentUser):
+    uow = await _get_uow(db)
+    return await track_agent_execution(
+        uow, "cover_letter_generator", body.user_id or current_user.id,
         job_title=body.job_title,
         company_name=body.company_name,
         job_description=body.job_description,
@@ -197,9 +148,11 @@ async def run_cover_letter(body: CoverLetterRequest, db: DBSession):
 
 
 @router.post("/agents/company-research")
-async def run_company_research(body: CompanyResearchRequest, db: DBSession):
-    return await _execute_agent(
-        db, "interview_researcher", body.user_id or uuid.uuid4(),
+@safe_service_call
+async def run_company_research(body: CompanyResearchRequest, db: DBSession, current_user: CurrentUser):
+    uow = await _get_uow(db)
+    return await track_agent_execution(
+        uow, "interview_researcher", body.user_id or current_user.id,
         company_name=body.company_name,
         company_info=body.company_info or "",
         job_description=body.job_description,
@@ -208,9 +161,11 @@ async def run_company_research(body: CompanyResearchRequest, db: DBSession):
 
 
 @router.post("/agents/interview-prep")
-async def run_interview_prep(body: InterviewPrepRequest, db: DBSession):
-    return await _execute_agent(
-        db, "interview_prep", body.user_id or uuid.uuid4(),
+@safe_service_call
+async def run_interview_prep(body: InterviewPrepRequest, db: DBSession, current_user: CurrentUser):
+    uow = await _get_uow(db)
+    return await track_agent_execution(
+        uow, "interview_prep", body.user_id or current_user.id,
         job_title=body.job_title,
         company_name=body.company_name,
         round_type=body.round_type,
@@ -222,21 +177,25 @@ async def run_interview_prep(body: InterviewPrepRequest, db: DBSession):
 
 
 @router.post("/agents/job-scrape")
-async def run_job_scrape(body: JobScrapeRequest, db: DBSession):
-    return await _execute_agent(
-        db, "job_scraper", body.user_id or uuid.uuid4(),
+@safe_service_call
+async def run_job_scrape(body: JobScrapeRequest, db: DBSession, current_user: CurrentUser):
+    uow = await _get_uow(db)
+    return await track_agent_execution(
+        uow, "job_scraper", body.user_id or current_user.id,
         raw_text=body.raw_text,
         model_override=body.model_override,
     )
 
 
 @router.post("/agents/analytics")
-async def run_analytics(body: AnalyticsRequest, db: DBSession):
-    return await _execute_agent(
-        db, "analytics_agent", body.user_id or uuid.uuid4(),
+@safe_service_call
+async def run_analytics(body: AnalyticsRequest, db: DBSession, current_user: CurrentUser):
+    uow = await _get_uow(db)
+    return await track_agent_execution(
+        uow, "analytics_agent", body.user_id or current_user.id,
         period=body.period,
         application_metrics=body.application_metrics,
-        interview_metrics=body.interview_metrics,
-        ats_trends=body.ats_trends,
+        interview_metrics=body.interview_metrics or "",
+        ats_trends=body.ats_trends or "",
         model_override=body.model_override,
     )
